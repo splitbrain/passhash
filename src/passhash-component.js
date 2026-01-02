@@ -23,14 +23,49 @@ class PasshashApp extends HTMLElement {
     };
   }
 
+  /**
+    * Lifecycle: attach events and render content.
+    * @returns {void}
+    */
   connectedCallback() {
     this.render();
+    this.registerEvents();
   }
 
   /**
-   * Load stored site tags from localStorage.
-   * @returns {string[]}
-   */
+    * Lifecycle: remove events on detach.
+    * @returns {void}
+    */
+  disconnectedCallback() {
+    this.cleanupEvents();
+  }
+
+  /**
+    * Central event dispatcher for delegated events.
+    * @param {Event} event
+    * @returns {void}
+    */
+  handleEvent(event) {
+    const target = event.target;
+    if (event.type === "input" || event.type === "change") {
+      if (target.matches("#siteTag, #masterKey, #length, input[type='checkbox']")) {
+        this.handleInput(event);
+      }
+    }
+    if (event.type === "click") {
+      if (target.id === "generate") {
+        this.compute();
+      }
+      if (target.id === "bump") {
+        this.handleBump();
+      }
+    }
+  }
+
+  /**
+    * Load stored site tags from localStorage.
+    * @returns {string[]}
+    */
   loadSiteTags() {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
@@ -44,26 +79,9 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Persist a site tag for autocomplete suggestions.
-   * @param {string} tag
-   * @returns {void}
-   */
-  saveSiteTag(tag) {
-    if (!tag) return;
-    const set = new Set([tag, ...this.state.suggestions]);
-    const list = Array.from(set).slice(0, 50);
-    this.state.suggestions = list;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    } catch (e) {
-      console.warn("Failed to save site tag", e);
-    }
-  }
-
-  /**
-   * Compute the hash word using current state.
-   * @returns {Promise<void>}
-   */
+    * Compute the hash word using current state.
+    * @returns {Promise<void>}
+    */
   async compute() {
     if (!this.state.siteTag || !this.state.masterKey) {
       this.state.result = "";
@@ -96,10 +114,27 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Handle input changes for text/select/checkbox fields.
-   * @param {Event} e
-   * @returns {void}
-   */
+    * Persist a site tag for autocomplete suggestions.
+    * @param {string} tag
+    * @returns {void}
+    */
+  saveSiteTag(tag) {
+    if (!tag) return;
+    const set = new Set([tag, ...this.state.suggestions]);
+    const list = Array.from(set).slice(0, 50);
+    this.state.suggestions = list;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    } catch (e) {
+      console.warn("Failed to save site tag", e);
+    }
+  }
+
+  /**
+    * Handle input changes for text/select/checkbox fields.
+    * @param {Event} e
+    * @returns {void}
+    */
   handleInput(e) {
     const {name, value, type, checked} = e.target;
     if (name === "siteTag") this.state.siteTag = value;
@@ -112,9 +147,29 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Bump the site tag counter.
-   * @returns {void}
-   */
+    * Register DOM event listeners using handleEvent.
+    * @returns {void}
+    */
+  registerEvents() {
+    this.addEventListener("input", this);
+    this.addEventListener("change", this);
+    this.addEventListener("click", this);
+  }
+
+  /**
+    * Remove registered event listeners.
+    * @returns {void}
+    */
+  cleanupEvents() {
+    this.removeEventListener("input", this);
+    this.removeEventListener("change", this);
+    this.removeEventListener("click", this);
+  }
+
+  /**
+    * Bump the site tag counter.
+    * @returns {void}
+    */
   handleBump() {
     this.state.siteTag = bumpSiteTag(this.state.siteTag);
     this.updateInputs();
@@ -122,26 +177,27 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Sync input fields to current state.
-   * @returns {void}
-   */
+    * Sync input fields to current state.
+    * @returns {void}
+    */
   updateInputs() {
-    this.querySelector("#siteTag").value = this.state.siteTag;
+    const input = this.querySelector("#siteTag");
+    if (input) input.value = this.state.siteTag;
   }
 
   /**
-   * Update the result field in the DOM.
-   * @returns {void}
-   */
+    * Update the result field in the DOM.
+    * @returns {void}
+    */
   updateResult() {
     const out = this.querySelector("#result");
-    out.value = this.state.result;
+    if (out) out.value = this.state.result;
   }
 
   /**
-   * Render the component markup into the light DOM.
-   * @returns {void}
-   */
+    * Render the component markup into the light DOM.
+    * @returns {void}
+    */
   render() {
     this.innerHTML = `
       <h1>Password Hasher</h1>
@@ -179,23 +235,17 @@ class PasshashApp extends HTMLElement {
       </div>
     `;
 
-    this.querySelector("#siteTag").addEventListener("input", (e) => this.handleInput(e));
-    this.querySelector("#masterKey").addEventListener("input", (e) => this.handleInput(e));
-    this.querySelector("#length").addEventListener("change", (e) => this.handleInput(e));
-    this.querySelector("#generate").addEventListener("click", () => this.compute());
-    this.querySelector("#bump").addEventListener("click", () => this.handleBump());
-    ["requireDigit","requirePunctuation","requireMixedCase","restrictSpecial","restrictDigits"].forEach(name => {
-      this.querySelector(`#${name}`).addEventListener("change", (e) => this.handleInput(e));
-    });
+    this.updateInputs();
+    this.updateResult();
   }
 
   /**
-   * Render a checkbox input/label pair.
-   * @param {string} id
-   * @param {string} label
-   * @param {boolean} checked
-   * @returns {string}
-   */
+    * Render a checkbox input/label pair.
+    * @param {string} id
+    * @param {string} label
+    * @param {boolean} checked
+    * @returns {string}
+    */
   checkbox(id, label, checked) {
     return `
       <label class="option">
