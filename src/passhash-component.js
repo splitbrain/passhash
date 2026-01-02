@@ -14,6 +14,12 @@ class PasshashApp extends HTMLElement {
   #copiedTimer = null;
 
   /**
+   * Whether the app is running inside a popup window.
+   * @type {boolean}
+   */
+  #isPopup = false;
+
+  /**
    * Default option values for saved sites.
    * @type {{length: number, requireDigit: boolean, requirePunctuation: boolean, requireMixedCase: boolean, restrictSpecial: boolean, restrictDigits: boolean}}
    */
@@ -48,6 +54,7 @@ class PasshashApp extends HTMLElement {
     * @returns {void}
     */
   connectedCallback() {
+    this.#isPopup = this.detectPopup();
     this.render();
     this.registerEvents();
     this.consumeSharedParams();
@@ -239,17 +246,19 @@ class PasshashApp extends HTMLElement {
 
   /**
    * Copy the current hash word to the clipboard if available.
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean>} true if copied
    */
   async copyResult() {
-    if (!this.state.result) return;
+    if (!this.state.result) return false;
     const text = this.state.result;
-    if (!navigator?.clipboard?.writeText) return;
+    if (!navigator?.clipboard?.writeText) return false;
     try {
       await navigator.clipboard.writeText(text);
       this.showCopied();
+      return true;
     } catch (err) {
       console.warn("Clipboard write failed", err);
+      return false;
     }
   }
 
@@ -274,8 +283,9 @@ class PasshashApp extends HTMLElement {
     await this.compute();
     this.saveSiteOptions();
     if (this.state.result) {
-      await this.copyResult();
+      const copied = await this.copyResult();
       this.focusResult();
+      if (copied) this.closeIfPopup();
     } else {
       const form = this.querySelector("form");
       const controls = form ? this.getFormControls(form) : null;
@@ -499,10 +509,67 @@ class PasshashApp extends HTMLElement {
           ${this.checkbox("restrictDigits", "Digits Only", this.state.restrictDigits)}
         </div>
       </form>
+      <details class="tool-notes">
+        <summary>About this tool</summary>
+        <p>
+            Passhash generates a site-specific password using your master key and the site tag you provide.
+            It is compatible with the original <a href="https://github.com/wijjo/passhash/tree/master" target="_blank">Password Hasher</a>
+            Firefox extension by Wijjo.
+        </p>
+        <ul>
+          <li>All hashing happens locally in your browser; nothing is sent to a server.</li>
+          <li>Use the options above to match site rules, and bump to increment a stored tag suffix.</li>
+          <li>Saved site tags live only in this browser via localStorage.</li>
+          <li>You can install this page as a PWA (“Add to Home Screen”) to keep it handy and available offline.</li>
+          <li>You can also drag this button to your bookmarks to open Passhash in a popup  with the current page prefilled.
+            <br><br><a href="${this.bookmarkletHref()}" class="button">Passhash</a> &larr; drag to bookmarks<br><br>
+          </li>
+          <li>Made by <a href="https://www.splitbrain.org" target="_blank">splitbrain</a></li>
+        </ul>
+      </details>
     `;
 
     this.updateInputs();
     this.updateResult();
+  }
+
+  /**
+   * Absolute URL for this tool without query/hash for use in bookmarklets.
+   * @returns {string}
+   */
+  absoluteToolUrl() {
+    const current = new URL(window.location.href);
+    current.search = "";
+    current.hash = "";
+    return current.href;
+  }
+
+  /**
+   * Generate the bookmarklet href that opens Passhash with the current URL.
+   * @returns {string}
+   */
+  bookmarkletHref() {
+    const toolUrl = this.absoluteToolUrl();
+    const code = `(()=>{const tool='${toolUrl}';const u=new URL(tool);u.searchParams.set('url',window.location.href);window.open(u.toString(),'passhash-popup','width=460,height=760,resizable=yes');})();`;
+    return `javascript:${code}`;
+  }
+
+  /**
+   * Detect whether the app is running in a popup window.
+   * @returns {boolean}
+   */
+  detectPopup() {
+    return !!window.opener && window.opener !== window;
+  }
+
+  /**
+   * Close the window if the app is running in a popup.
+   * @returns {void}
+   */
+  closeIfPopup() {
+    if (this.#isPopup) {
+      window.close();
+    }
   }
 
   /**

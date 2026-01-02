@@ -23,7 +23,7 @@ body {
 }
 
 passhash-app {
-  width: min(640px, 100%);
+  width: min(640px, 95%);
   display: block;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -34,6 +34,10 @@ passhash-app {
   h1 {
     margin: 0 0 1rem;
     font-size: 1.25rem;
+  }
+
+  a {
+    color: var(--accent);
   }
 
   .field {
@@ -128,6 +132,7 @@ passhash-app {
     align-items: center;
   }
 
+  .button,
   button {
     padding: 0.65rem 1rem;
     border-radius: 8px;
@@ -136,6 +141,8 @@ passhash-app {
     color: white;
     font-weight: 700;
     cursor: pointer;
+    text-decoration: none;
+    font-size: 1rem;
 
     &.secondary {
       background: var(--accent-muted);
@@ -145,5 +152,20 @@ passhash-app {
 
   datalist option {
     font-size: 0.95rem;
+  }
+
+  .tool-notes {
+    margin-top: 1.25rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--input-bg);
+    color: var(--muted);
+  }
+
+  .tool-notes summary {
+    cursor: pointer;
+    font-weight: 700;
+    margin-bottom: 0.35rem;
   }
 }
