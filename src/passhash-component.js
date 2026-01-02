@@ -41,11 +41,11 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-    * Central event dispatcher for delegated events.
-    * @param {Event} event
-    * @returns {void}
-    */
-  handleEvent(event) {
+   * Central event dispatcher for delegated events.
+   * @param {Event} event
+   * @returns {Promise<void>}
+   */
+  async handleEvent(event) {
     const target = event.target;
     if (event.type === "input" || event.type === "change") {
       if (target.matches("#siteTag, #masterKey, #length, input[type='checkbox']")) {
@@ -54,10 +54,27 @@ class PasshashApp extends HTMLElement {
     }
     if (event.type === "click") {
       if (target.id === "generate") {
-        this.compute();
+        await this.compute();
+        await this.copyResult();
       }
       if (target.id === "bump") {
-        this.handleBump();
+        await this.handleBump();
+        await this.copyResult();
+      }
+    }
+    if (event.type === "keydown") {
+      if (target.id === "siteTag" && event.key === "Enter") {
+        const next = this.querySelector("#masterKey");
+        if (next) {
+          event.preventDefault();
+          next.focus();
+        }
+      }
+      if (target.id === "masterKey" && event.key === "Enter") {
+        event.preventDefault();
+        await this.compute();
+        await this.copyResult();
+        this.focusResult();
       }
     }
   }
@@ -131,10 +148,10 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-    * Handle input changes for text/select/checkbox fields.
-    * @param {Event} e
-    * @returns {void}
-    */
+   * Handle input changes for text/select/checkbox fields.
+   * @param {Event} e
+   * @returns {void}
+   */
   handleInput(e) {
     const {name, value, type, checked} = e.target;
     if (name === "siteTag") this.state.siteTag = value;
@@ -147,13 +164,14 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-    * Register DOM event listeners using handleEvent.
-    * @returns {void}
+   * Register DOM event listeners using handleEvent.
+   * @returns {void}
     */
   registerEvents() {
     this.addEventListener("input", this);
     this.addEventListener("change", this);
     this.addEventListener("click", this);
+    this.addEventListener("keydown", this);
   }
 
   /**
@@ -164,21 +182,22 @@ class PasshashApp extends HTMLElement {
     this.removeEventListener("input", this);
     this.removeEventListener("change", this);
     this.removeEventListener("click", this);
+    this.removeEventListener("keydown", this);
   }
 
   /**
-    * Bump the site tag counter.
-    * @returns {void}
-    */
-  handleBump() {
+   * Bump the site tag counter.
+   * @returns {Promise<void>}
+   */
+  async handleBump() {
     this.state.siteTag = bumpSiteTag(this.state.siteTag);
     this.updateInputs();
-    this.compute();
+    await this.compute();
   }
 
   /**
-    * Sync input fields to current state.
-    * @returns {void}
+   * Sync input fields to current state.
+   * @returns {void}
     */
   updateInputs() {
     const input = this.querySelector("#siteTag");
@@ -195,22 +214,49 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-    * Render the component markup into the light DOM.
-    * @returns {void}
+    * Copy the current hash word to the clipboard if available.
+    * @returns {Promise<void>}
     */
+  async copyResult() {
+    if (!this.state.result) return;
+    const text = this.state.result;
+    if (!navigator?.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (err) {
+      console.warn("Clipboard write failed", err);
+    }
+  }
+
+  /**
+   * Focus and select the result field.
+   * @returns {void}
+   */
+  focusResult() {
+    const out = this.querySelector("#result");
+    if (out) {
+      out.focus();
+      out.select();
+    }
+  }
+
+  /**
+   * Render the component markup into the light DOM.
+   * @returns {void}
+   */
   render() {
     this.innerHTML = `
       <h1>Password Hasher</h1>
       <div class="field">
         <label for="siteTag">Site Tag</label>
-        <input id="siteTag" name="siteTag" type="text" list="siteSuggestions" autocomplete="off" />
+        <input id="siteTag" name="siteTag" type="text" list="siteSuggestions" autocomplete="off" autocapitalize="off" spellcheck="false" />
         <datalist id="siteSuggestions">
           ${this.state.suggestions.map(tag => `<option value="${tag}"></option>`).join("")}
         </datalist>
       </div>
       <div class="field">
         <label for="masterKey">Master Key</label>
-        <input id="masterKey" name="masterKey" type="password" autocomplete="current-password" />
+        <input id="masterKey" name="masterKey" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" />
       </div>
       <div class="field">
         <label for="result">Hash Word</label>
