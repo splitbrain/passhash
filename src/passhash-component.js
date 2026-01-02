@@ -53,6 +53,11 @@ class PasshashApp extends HTMLElement {
    */
   async handleEvent(event) {
     const target = event.target;
+    if (event.type === "input" || event.type === "change") {
+      if (target.id === "siteTag") {
+        this.applyStoredOptions(target.value);
+      }
+    }
     if (event.type === "keydown") {
       if (target.id === "siteTag" && event.key === "Enter") {
         const next = this.querySelector("#masterKey");
@@ -74,19 +79,48 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-    * Load stored site tags from localStorage.
-    * @returns {string[]}
-    */
+   * Load stored site tags and options from localStorage.
+   * @returns {{tag: string, options: {length: number, requireDigit: boolean, requirePunctuation: boolean, requireMixedCase: boolean, restrictSpecial: boolean, restrictDigits: boolean}}[]}
+   */
   loadSiteTags() {
+    const defaults = this.defaultOptions();
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (!stored) return [];
       const parsed = JSON.parse(stored);
-      return Array.isArray(parsed) ? parsed : [];
+      if (Array.isArray(parsed)) {
+        if (parsed.length && typeof parsed[0] === "string") {
+          return parsed.map((tag) => ({tag, options: {...defaults}}));
+        }
+        return parsed
+          .map((item) => {
+            if (item && typeof item.tag === "string") {
+              return {tag: item.tag, options: {...defaults, ...item.options}};
+            }
+            return null;
+          })
+          .filter(Boolean);
+      }
+      return [];
     } catch (e) {
       console.warn("Failed to load site tags", e);
       return [];
     }
+  }
+
+  /**
+   * Default option values for saved sites.
+   * @returns {{length: number, requireDigit: boolean, requirePunctuation: boolean, requireMixedCase: boolean, restrictSpecial: boolean, restrictDigits: boolean}}
+   */
+  defaultOptions() {
+    return {
+      length: 8,
+      requireDigit: true,
+      requirePunctuation: true,
+      requireMixedCase: true,
+      restrictSpecial: false,
+      restrictDigits: false,
+    };
   }
 
   /**
@@ -120,25 +154,7 @@ class PasshashApp extends HTMLElement {
       restrictDigits
     );
     this.state.result = result;
-    this.saveSiteTag(siteTag);
     this.updateResult();
-  }
-
-  /**
-    * Persist a site tag for autocomplete suggestions.
-    * @param {string} tag
-    * @returns {void}
-    */
-  saveSiteTag(tag) {
-    if (!tag) return;
-    const set = new Set([tag, ...this.state.suggestions]);
-    const list = Array.from(set).slice(0, 50);
-    this.state.suggestions = list;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    } catch (e) {
-      console.warn("Failed to save site tag", e);
-    }
   }
 
   /**
@@ -146,6 +162,8 @@ class PasshashApp extends HTMLElement {
    * @returns {void}
    */
   registerEvents() {
+    this.addEventListener("input", this);
+    this.addEventListener("change", this);
     this.addEventListener("click", this);
     this.addEventListener("keydown", this);
     this.addEventListener("submit", this);
@@ -156,6 +174,8 @@ class PasshashApp extends HTMLElement {
    * @returns {void}
    */
   cleanupEvents() {
+    this.removeEventListener("input", this);
+    this.removeEventListener("change", this);
     this.removeEventListener("click", this);
     this.removeEventListener("keydown", this);
     this.removeEventListener("submit", this);
@@ -224,8 +244,51 @@ class PasshashApp extends HTMLElement {
   async onSubmit() {
     this.readFormState();
     await this.compute();
+    this.saveSiteOptions();
     await this.copyResult();
     this.focusResult();
+  }
+
+  /**
+   * Apply stored options when a known site is entered.
+   * @param {string} tag
+   * @returns {void}
+   */
+  applyStoredOptions(tag) {
+    if (!tag) return;
+    const entry = this.state.suggestions.find((item) => item.tag === tag);
+    if (!entry) return;
+    const form = this.querySelector("form");
+    if (!form) return;
+    form.lengthSelect.value = entry.options.length;
+    form.requireDigit.checked = entry.options.requireDigit;
+    form.requirePunctuation.checked = entry.options.requirePunctuation;
+    form.requireMixedCase.checked = entry.options.requireMixedCase;
+    form.restrictSpecial.checked = entry.options.restrictSpecial;
+    form.restrictDigits.checked = entry.options.restrictDigits;
+  }
+
+  /**
+   * Persist the current site tag and options to state and storage.
+   * @returns {void}
+   */
+  saveSiteOptions() {
+    if (!this.state.siteTag) return;
+    const options = {
+      length: this.state.length,
+      requireDigit: this.state.requireDigit,
+      requirePunctuation: this.state.requirePunctuation,
+      requireMixedCase: this.state.requireMixedCase,
+      restrictSpecial: this.state.restrictSpecial,
+      restrictDigits: this.state.restrictDigits,
+    };
+    const existing = this.state.suggestions.filter((item) => item.tag !== this.state.siteTag);
+    this.state.suggestions = [{tag: this.state.siteTag, options}, ...existing].slice(0, 50);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state.suggestions));
+    } catch (e) {
+      console.warn("Failed to save site tags", e);
+    }
   }
 
   /**
@@ -253,7 +316,7 @@ class PasshashApp extends HTMLElement {
     if (!form) return;
     this.state.siteTag = form.siteTag.value;
     this.state.masterKey = form.masterKey.value;
-    this.state.length = parseInt(form.length.value, 10);
+    this.state.length = parseInt(form.lengthSelect.value, 10);
     this.state.requireDigit = form.requireDigit.checked;
     this.state.requirePunctuation = form.requirePunctuation.checked;
     this.state.requireMixedCase = form.requireMixedCase.checked;
@@ -273,7 +336,7 @@ class PasshashApp extends HTMLElement {
           <label for="siteTag">Site Tag</label>
           <input id="siteTag" name="siteTag" type="text" list="siteSuggestions" autocomplete="off" autocapitalize="off" spellcheck="false" />
           <datalist id="siteSuggestions">
-            ${this.state.suggestions.map(tag => `<option value="${tag}"></option>`).join("")}
+            ${this.state.suggestions.map(item => `<option value="${item.tag}"></option>`).join("")}
           </datalist>
         </div>
         <div class="field">
@@ -289,8 +352,8 @@ class PasshashApp extends HTMLElement {
           <button id="bump" type="button" class="secondary">Bump</button>
         </div>
         <div class="field">
-          <label for="length">Length</label>
-          <select id="length" name="length">
+          <label for="lengthSelect">Length</label>
+          <select id="lengthSelect" name="lengthSelect">
             ${[6,8,10,12,14,16,18,20,22,24,26].map(len => `<option value="${len}" ${len === this.state.length ? "selected" : ""}>${len}</option>`).join("")}
           </select>
         </div>
