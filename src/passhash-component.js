@@ -273,20 +273,28 @@ class PasshashApp extends HTMLElement {
     this.readFormState();
     await this.compute();
     this.saveSiteOptions();
-    await this.copyResult();
-    this.focusResult();
+    if (this.state.result) {
+      await this.copyResult();
+      this.focusResult();
+    } else {
+      const form = this.querySelector("form");
+      const controls = form ? this.getFormControls(form) : null;
+      controls?.masterKey?.focus();
+    }
   }
 
   /**
    * Populate site tag from shared URL/text/title query params.
    * @returns {void}
    */
- consumeSharedParams() {
+  consumeSharedParams() {
     const params = new URLSearchParams(window.location.search);
     const shared = params.get("shared") || params.get("url") || params.get("text") || params.get("title");
     if (!shared) return;
     const tag = extractSiteTag(shared);
-    if (tag) this.prefillSiteTag(tag);
+    if (!tag) return;
+    const bumped = this.findHighestBump(tag) || tag;
+    this.prefillSiteTag(bumped);
   }
 
   /**
@@ -418,6 +426,27 @@ class PasshashApp extends HTMLElement {
       restrictSpecial: form.elements.namedItem("restrictSpecial"),
       restrictDigits: form.elements.namedItem("restrictDigits"),
     };
+  }
+
+  /**
+   * Find the highest bumped version for a base tag, if stored.
+   * @param {string} base
+   * @returns {string|null}
+   */
+  findHighestBump(base) {
+    const bumps = this.state.suggestions
+      .map((item) => {
+        if (item.tag === base) return {tag: item.tag, num: 0};
+        const m = item.tag.match(/^(.+):([0-9]+)$/);
+        if (m && m[1] === base) {
+          return {tag: item.tag, num: parseInt(m[2], 10)};
+        }
+        return null;
+      })
+      .filter(Boolean);
+    if (!bumps.length) return null;
+    bumps.sort((a, b) => b.num - a.num);
+    return bumps[0].tag;
   }
 
   /**
