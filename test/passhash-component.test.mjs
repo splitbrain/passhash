@@ -139,4 +139,45 @@ describe("passhash web component", () => {
     assert.equal(controls.siteTag.value, "example");
     assert.equal(document.activeElement, controls.masterKey);
   });
+
+  test("bump keeps current settings and replaces lower bumps in storage", async () => {
+    localStorage.clear();
+    const el = document.createElement("passhash-app");
+    customElements.upgrade(el);
+    document.body.appendChild(el);
+    el.connectedCallback?.();
+    await tick();
+
+    const form = el.querySelector("form");
+    form.siteTag.value = "site";
+    form.masterKey.value = "key";
+    form.lengthSelect.value = "8";
+    form.requireDigit.checked = true;
+    form.requirePunctuation.checked = true;
+    form.requireMixedCase.checked = true;
+    form.restrictSpecial.checked = false;
+    form.restrictDigits.checked = false;
+    await el.onSubmit();
+
+    let stored = JSON.parse(localStorage.getItem("passhash.siteTags"));
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0].tag, "site");
+    assert.equal(stored[0].options.length, 8);
+
+    form.lengthSelect.value = "12";
+    form.requireDigit.checked = false;
+    await el.handleBump();
+
+    stored = JSON.parse(localStorage.getItem("passhash.siteTags"));
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0].tag, "site:1");
+    assert.equal(stored[0].options.length, 12);
+    assert.equal(stored[0].options.requireDigit, false);
+    const datalist = el.shadowRoot
+      ? el.shadowRoot.querySelector("datalist")
+      : el.querySelector("datalist");
+    assert.ok(datalist, "datalist exists");
+    assert.equal(datalist.children.length, 1);
+    assert.equal(datalist.children[0].getAttribute("value"), "site:1");
+  });
 });

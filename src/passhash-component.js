@@ -199,11 +199,16 @@ class PasshashApp extends HTMLElement {
    */
   async handleBump() {
     const form = this.querySelector("form");
-    const controls = form ? this.getFormControls(form) : null;
-    const current = controls?.siteTag?.value ?? this.state.siteTag;
-    this.state.siteTag = bumpSiteTag(current);
-    this.updateInputs();
-    await this.compute();
+    if (!form) return;
+    const controls = this.getFormControls(form);
+    const current = controls.siteTag?.value || this.state.siteTag;
+    if (!current) return;
+    const bumped = bumpSiteTag(current);
+    if (controls.siteTag) {
+      controls.siteTag.value = bumped;
+    }
+    this.state.siteTag = bumped;
+    await this.onSubmit();
   }
 
   /**
@@ -300,25 +305,6 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Extract a site tag from a URL-like input using legacy domain logic.
-   * @param {string} input
-   * @returns {string|null}
-   */
-  extractSiteTag(input) {
-    try {
-      const url = new URL(input);
-      const h = url.host.split(".");
-      if (h.length <= 1) return null;
-      if (h.length > 2 && h[h.length - 1].length === 2 && h[h.length - 2] === "co") {
-        return `${h[h.length - 3]}.${h[h.length - 2]}.${h[h.length - 1]}`;
-      }
-      return `${h[h.length - 2]}.${h[h.length - 1]}`;
-    } catch (e) {
-      return input || null;
-    }
-  }
-
-  /**
    * Apply stored options when a known site is entered.
    * @param {string} tag
    * @returns {void}
@@ -352,13 +338,34 @@ class PasshashApp extends HTMLElement {
       restrictSpecial: this.state.restrictSpecial,
       restrictDigits: this.state.restrictDigits,
     };
-    const existing = this.state.suggestions.filter((item) => item.tag !== this.state.siteTag);
+    const bumpMatch = this.state.siteTag.match(/^(.*):([0-9]+)$/);
+    let base = null;
+    let bumpNum = null;
+    if (bumpMatch) {
+      base = bumpMatch[1];
+      bumpNum = parseInt(bumpMatch[2], 10);
+    }
+
+    const existing = this.state.suggestions.filter((item) => {
+      if (item.tag === this.state.siteTag) return false; // replace current
+      if (!base) return item.tag !== this.state.siteTag;
+      // remove base entry and lower bumps
+      if (item.tag === base) return false;
+      const m = item.tag.match(/^(.*):([0-9]+)$/);
+      if (m && m[1] === base) {
+        const num = parseInt(m[2], 10);
+        if (num < bumpNum) return false;
+      }
+      return true;
+    });
+
     this.state.suggestions = [{tag: this.state.siteTag, options}, ...existing].slice(0, 50);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state.suggestions));
     } catch (e) {
       console.warn("Failed to save site tags", e);
     }
+    this.refreshDatalist();
   }
 
   /**
@@ -467,6 +474,16 @@ class PasshashApp extends HTMLElement {
 
     this.updateInputs();
     this.updateResult();
+  }
+
+  /**
+   * Refresh the datalist options to reflect current suggestions.
+   * @returns {void}
+   */
+  refreshDatalist() {
+    const datalist = this.querySelector(`datalist#${this.#listId}`);
+    if (!datalist) return;
+    datalist.innerHTML = this.state.suggestions.map((item) => `<option value="${item.tag}"></option>`).join("");
   }
 
   /**
