@@ -595,6 +595,10 @@ class PasshashApp extends HTMLElement {
               autocomplete="new-password"
               autocapitalize="off"
               spellcheck="false"
+              data-1p-ignore
+              data-bwignore
+              data-lpignore="true"
+              data-form-type="other"
             />
           </label>
         </div>
