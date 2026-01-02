@@ -247,12 +247,13 @@ class PasshashApp extends HTMLElement {
     if (!entry) return;
     const form = this.querySelector("form");
     if (!form) return;
-    form.lengthSelect.value = entry.options.length;
-    form.requireDigit.checked = entry.options.requireDigit;
-    form.requirePunctuation.checked = entry.options.requirePunctuation;
-    form.requireMixedCase.checked = entry.options.requireMixedCase;
-    form.restrictSpecial.checked = entry.options.restrictSpecial;
-    form.restrictDigits.checked = entry.options.restrictDigits;
+    const controls = this.getFormControls(form);
+    controls.lengthSelect.value = String(entry.options.length);
+    controls.requireDigit.checked = entry.options.requireDigit;
+    controls.requirePunctuation.checked = entry.options.requirePunctuation;
+    controls.requireMixedCase.checked = entry.options.requireMixedCase;
+    controls.restrictSpecial.checked = entry.options.restrictSpecial;
+    controls.restrictDigits.checked = entry.options.restrictDigits;
   }
 
   /**
@@ -301,14 +302,33 @@ class PasshashApp extends HTMLElement {
   readFormState() {
     const form = this.querySelector("form");
     if (!form) return;
-    this.state.siteTag = form.siteTag.value;
-    this.state.masterKey = form.masterKey.value;
-    this.state.length = parseInt(form.lengthSelect.value, 10);
-    this.state.requireDigit = form.requireDigit.checked;
-    this.state.requirePunctuation = form.requirePunctuation.checked;
-    this.state.requireMixedCase = form.requireMixedCase.checked;
-    this.state.restrictSpecial = form.restrictSpecial.checked;
-    this.state.restrictDigits = form.restrictDigits.checked;
+    const controls = this.getFormControls(form);
+    this.state.siteTag = controls.siteTag.value;
+    this.state.masterKey = controls.masterKey.value;
+    this.state.length = parseInt(controls.lengthSelect.value, 10);
+    this.state.requireDigit = controls.requireDigit.checked;
+    this.state.requirePunctuation = controls.requirePunctuation.checked;
+    this.state.requireMixedCase = controls.requireMixedCase.checked;
+    this.state.restrictSpecial = controls.restrictSpecial.checked;
+    this.state.restrictDigits = controls.restrictDigits.checked;
+  }
+
+  /**
+   * Get commonly used form controls.
+   * @param {HTMLFormElement} form
+   * @returns {{siteTag: HTMLInputElement, masterKey: HTMLInputElement, lengthSelect: HTMLSelectElement, requireDigit: HTMLInputElement, requirePunctuation: HTMLInputElement, requireMixedCase: HTMLInputElement, restrictSpecial: HTMLInputElement, restrictDigits: HTMLInputElement}}
+   */
+  getFormControls(form) {
+    return {
+      siteTag: form.querySelector("#siteTag"),
+      masterKey: form.querySelector("#masterKey"),
+      lengthSelect: form.querySelector("#lengthSelect"),
+      requireDigit: form.querySelector("#requireDigit"),
+      requirePunctuation: form.querySelector("#requirePunctuation"),
+      requireMixedCase: form.querySelector("#requireMixedCase"),
+      restrictSpecial: form.querySelector("#restrictSpecial"),
+      restrictDigits: form.querySelector("#restrictDigits"),
+    };
   }
 
   /**
