@@ -1,4 +1,4 @@
-import {generateHashWord, bumpSiteTag} from "./passhash.js";
+import {generateHashWord, bumpSiteTag, extractSiteTag} from "./passhash.js";
 
 const STORAGE_KEY = "passhash.siteTags";
 
@@ -26,6 +26,12 @@ class PasshashApp extends HTMLElement {
     restrictDigits: false,
   };
 
+  /**
+   * Unique id for the datalist to avoid collisions in light DOM.
+   * @type {string}
+   */
+  #listId = `passhash-sites-${Math.random().toString(36).slice(2)}`;
+
   constructor() {
     super();
     this.state = {
@@ -44,6 +50,8 @@ class PasshashApp extends HTMLElement {
   connectedCallback() {
     this.render();
     this.registerEvents();
+    this.consumeSharedParams();
+    this.focusInitialField();
   }
 
   /**
@@ -55,8 +63,8 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-    * Central event dispatcher for delegated events.
-    * @param {Event} event
+   * Central event dispatcher for delegated events.
+   * @param {Event} event
     * @returns {Promise<void>}
     */
   async handleEvent(event) {
@@ -64,21 +72,22 @@ class PasshashApp extends HTMLElement {
     switch (event.type) {
       case "input":
       case "change":
-        if (target.id === "siteTag") {
+        if (target.name === "siteTag") {
           this.applyStoredOptions(target.value);
         }
         break;
       case "keydown":
-        if (target.id === "siteTag" && event.key === "Enter") {
-          const next = this.querySelector("#masterKey");
-          if (next) {
+        if (target.name === "siteTag" && event.key === "Enter") {
+          const form = this.querySelector("form");
+          const controls = form ? this.getFormControls(form) : null;
+          if (controls?.masterKey) {
             event.preventDefault();
-            next.focus();
+            controls.masterKey.focus();
           }
         }
         break;
       case "click":
-        if (target.id === "bump") {
+        if (target.dataset.action === "bump") {
           await this.handleBump();
         }
         break;
@@ -88,6 +97,23 @@ class PasshashApp extends HTMLElement {
         break;
       default:
         break;
+    }
+  }
+
+  /**
+   * Prefill a site tag and apply stored options if available.
+   * @param {string} tag
+   * @returns {void}
+   */
+  prefillSiteTag(tag) {
+    const form = this.querySelector("form");
+    if (!form) return;
+    const controls = this.getFormControls(form);
+    controls.siteTag.value = tag;
+    this.state.siteTag = tag;
+    this.applyStoredOptions(tag);
+    if (controls.masterKey) {
+      controls.masterKey.focus();
     }
   }
 
@@ -172,7 +198,9 @@ class PasshashApp extends HTMLElement {
    * @returns {Promise<void>}
    */
   async handleBump() {
-    const current = this.querySelector("#siteTag")?.value ?? this.state.siteTag;
+    const form = this.querySelector("form");
+    const controls = form ? this.getFormControls(form) : null;
+    const current = controls?.siteTag?.value ?? this.state.siteTag;
     this.state.siteTag = bumpSiteTag(current);
     this.updateInputs();
     await this.compute();
@@ -183,8 +211,16 @@ class PasshashApp extends HTMLElement {
    * @returns {void}
    */
   updateInputs() {
-    const input = this.querySelector("#siteTag");
-    if (input) input.value = this.state.siteTag;
+    const form = this.querySelector("form");
+    if (!form) return;
+    const controls = this.getFormControls(form);
+    controls.siteTag.value = this.state.siteTag;
+    controls.lengthSelect.value = String(this.state.length);
+    controls.requireDigit.checked = this.state.requireDigit;
+    controls.requirePunctuation.checked = this.state.requirePunctuation;
+    controls.requireMixedCase.checked = this.state.requireMixedCase;
+    controls.restrictSpecial.checked = this.state.restrictSpecial;
+    controls.restrictDigits.checked = this.state.restrictDigits;
   }
 
   /**
@@ -192,7 +228,7 @@ class PasshashApp extends HTMLElement {
    * @returns {void}
    */
   updateResult() {
-    const out = this.querySelector("#result");
+    const out = this.querySelector('input[name="result"]');
     if (out) out.value = this.state.result;
   }
 
@@ -217,7 +253,7 @@ class PasshashApp extends HTMLElement {
    * @returns {void}
    */
   focusResult() {
-    const out = this.querySelector("#result");
+    const out = this.querySelector('input[name="result"]');
     if (out) {
       out.focus();
       out.select();
@@ -234,6 +270,52 @@ class PasshashApp extends HTMLElement {
     this.saveSiteOptions();
     await this.copyResult();
     this.focusResult();
+  }
+
+  /**
+   * Populate site tag from shared URL/text/title query params.
+   * @returns {void}
+   */
+ consumeSharedParams() {
+    const params = new URLSearchParams(window.location.search);
+    const shared = params.get("shared") || params.get("url") || params.get("text") || params.get("title");
+    if (!shared) return;
+    const tag = extractSiteTag(shared);
+    if (tag) this.prefillSiteTag(tag);
+  }
+
+  /**
+   * Focus initial field based on whether a shared tag is present.
+   * @returns {void}
+   */
+  focusInitialField() {
+    const form = this.querySelector("form");
+    if (!form) return;
+    const controls = this.getFormControls(form);
+    if (this.state.siteTag) {
+      controls.masterKey?.focus();
+    } else {
+      controls.siteTag?.focus();
+    }
+  }
+
+  /**
+   * Extract a site tag from a URL-like input using legacy domain logic.
+   * @param {string} input
+   * @returns {string|null}
+   */
+  extractSiteTag(input) {
+    try {
+      const url = new URL(input);
+      const h = url.host.split(".");
+      if (h.length <= 1) return null;
+      if (h.length > 2 && h[h.length - 1].length === 2 && h[h.length - 2] === "co") {
+        return `${h[h.length - 3]}.${h[h.length - 2]}.${h[h.length - 1]}`;
+      }
+      return `${h[h.length - 2]}.${h[h.length - 1]}`;
+    } catch (e) {
+      return input || null;
+    }
   }
 
   /**
@@ -320,14 +402,14 @@ class PasshashApp extends HTMLElement {
    */
   getFormControls(form) {
     return {
-      siteTag: form.querySelector("#siteTag"),
-      masterKey: form.querySelector("#masterKey"),
-      lengthSelect: form.querySelector("#lengthSelect"),
-      requireDigit: form.querySelector("#requireDigit"),
-      requirePunctuation: form.querySelector("#requirePunctuation"),
-      requireMixedCase: form.querySelector("#requireMixedCase"),
-      restrictSpecial: form.querySelector("#restrictSpecial"),
-      restrictDigits: form.querySelector("#restrictDigits"),
+      siteTag: form.elements.namedItem("siteTag"),
+      masterKey: form.elements.namedItem("masterKey"),
+      lengthSelect: form.elements.namedItem("lengthSelect"),
+      requireDigit: form.elements.namedItem("requireDigit"),
+      requirePunctuation: form.elements.namedItem("requirePunctuation"),
+      requireMixedCase: form.elements.namedItem("requireMixedCase"),
+      restrictSpecial: form.elements.namedItem("restrictSpecial"),
+      restrictDigits: form.elements.namedItem("restrictDigits"),
     };
   }
 
@@ -337,32 +419,41 @@ class PasshashApp extends HTMLElement {
    */
   render() {
     this.innerHTML = `
-      <form id="hashForm" novalidate>
+      <form novalidate>
         <h1>Password Hasher</h1>
         <div class="field">
-          <label for="siteTag">Site Tag</label>
-          <input id="siteTag" name="siteTag" type="text" list="siteSuggestions" autocomplete="off" autocapitalize="off" spellcheck="false" />
-          <datalist id="siteSuggestions">
+          <label>
+            <span>Site Tag</span>
+            <input name="siteTag" type="text" list="${this.#listId}" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          </label>
+          <datalist id="${this.#listId}">
             ${this.state.suggestions.map(item => `<option value="${item.tag}"></option>`).join("")}
           </datalist>
         </div>
         <div class="field">
-          <label for="masterKey">Master Key</label>
-          <input id="masterKey" name="masterKey" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" />
+          <label>
+            <span>Master Key</span>
+            <input name="masterKey" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" />
+          </label>
         </div>
         <div class="field">
-          <label for="result">Hash Word <span class="copied-badge">Copied</span></label>
-          <input id="result" name="result" type="text" readonly />
+          <span class="label-row">
+            <span>Hash Word</span>
+            <span class="copied-badge">Copied</span>
+          </span>
+          <input name="result" type="text" readonly />
         </div>
         <div class="actions">
           <button id="generate" type="submit">Generate</button>
-          <button id="bump" type="button" class="secondary">Bump</button>
+          <button data-action="bump" type="button" class="secondary">Bump</button>
         </div>
         <div class="field">
-          <label for="lengthSelect">Length</label>
-          <select id="lengthSelect" name="lengthSelect">
+          <label>
+            <span>Length</span>
+            <select name="lengthSelect">
             ${[6,8,10,12,14,16,18,20,22,24,26].map(len => `<option value="${len}" ${len === this.state.length ? "selected" : ""}>${len}</option>`).join("")}
-          </select>
+            </select>
+          </label>
         </div>
         <div class="options">
           ${this.checkbox("requireDigit", "Digit", this.state.requireDigit)}
@@ -388,7 +479,7 @@ class PasshashApp extends HTMLElement {
   checkbox(id, label, checked) {
     return `
       <label class="option">
-        <input type="checkbox" id="${id}" name="${id}" ${checked ? "checked" : ""} />
+        <input type="checkbox" name="${id}" ${checked ? "checked" : ""} />
         <span>${label}</span>
       </label>
     `;

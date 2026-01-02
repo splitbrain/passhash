@@ -125,6 +125,27 @@ export function bumpSiteTag(siteTag) {
 }
 
 /**
+ * Extract a site tag (domain) from a URL-like string.
+ * @param {string} input
+ * @returns {string|null}
+ */
+export function extractSiteTag(input) {
+  try {
+    const normalized = input.match(/^https?:\/\//i) ? input : `https://${input}`;
+    const url = new URL(normalized);
+    const h = url.host.split(".");
+    if (h.length <= 1) return (input || "").trim() || null;
+    if (h.length > 2 && h[h.length - 1].length === 2 && h[h.length - 2] === "co") {
+      return h[h.length - 3];
+    }
+    return h[h.length - 2];
+  } catch (e) {
+    const trimmed = (input || "").trim();
+    return trimmed ? trimmed : null;
+  }
+}
+
+/**
  * Ensure a character class is present by injecting into the string head.
  * @param {string} sInput
  * @param {number} offset

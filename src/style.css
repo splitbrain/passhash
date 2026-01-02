@@ -43,13 +43,25 @@ passhash-app {
     gap: 0.35rem;
   }
 
-  label {
+  label:not(.option) {
     font-weight: 600;
     font-size: 0.95rem;
     color: var(--muted);
     display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+    width: 100%;
+  }
+
+  .label-row {
+    display: flex;
     align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    color: var(--muted);
     gap: 0.5rem;
+    margin-bottom: 0.25rem;
   }
 
   .copied-badge {
@@ -79,6 +91,8 @@ passhash-app {
     border-radius: 8px;
     border: 1px solid var(--border-input);
     background: var(--input-bg);
+    width: 100%;
+    box-sizing: border-box;
   }
 
   input[readonly] {

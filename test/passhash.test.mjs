@@ -1,7 +1,7 @@
 import {describe, it} from "node:test";
 import assert from "node:assert/strict";
 
-import {bumpSiteTag, generateHashWord} from "../src/passhash.js";
+import {bumpSiteTag, generateHashWord, extractSiteTag} from "../src/passhash.js";
 
 describe("Legacy PassHash compatibility", () => {
   it("generates the classic 8-character hash with all requirements enabled", async () => {
@@ -80,5 +80,24 @@ describe("Site tag bumping", () => {
     assert.equal(bumpSiteTag("example:9"), "example:10");
     assert.equal(bumpSiteTag("site:99"), "site:100");
     assert.equal(bumpSiteTag(" spaced "), "spaced :1");
+  });
+});
+
+describe("Site tag extraction", () => {
+  it("extracts domain with co.uk handling", () => {
+    assert.equal(extractSiteTag("https://sub.example.co.uk/path"), "example");
+  });
+
+  it("extracts standard domain", () => {
+    assert.equal(extractSiteTag("https://www.example.com/abc"), "example");
+  });
+
+  it("falls back to input when not a URL", () => {
+    assert.equal(extractSiteTag("manual-tag"), "manual-tag");
+    assert.equal(extractSiteTag(""), null);
+  });
+
+  it("handles URLs without protocol", () => {
+    assert.equal(extractSiteTag("sub.domain.com/path"), "domain");
   });
 });

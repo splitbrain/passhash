@@ -105,12 +105,12 @@ describe("passhash web component", () => {
     second.applyStoredOptions("my-site");
 
     const controls = {
-      lengthSelect: secondForm.querySelector("#lengthSelect"),
-      requireDigit: secondForm.querySelector("#requireDigit"),
-      requirePunctuation: secondForm.querySelector("#requirePunctuation"),
-      requireMixedCase: secondForm.querySelector("#requireMixedCase"),
-      restrictSpecial: secondForm.querySelector("#restrictSpecial"),
-      restrictDigits: secondForm.querySelector("#restrictDigits"),
+      lengthSelect: secondForm.elements.namedItem("lengthSelect"),
+      requireDigit: secondForm.elements.namedItem("requireDigit"),
+      requirePunctuation: secondForm.elements.namedItem("requirePunctuation"),
+      requireMixedCase: secondForm.elements.namedItem("requireMixedCase"),
+      restrictSpecial: secondForm.elements.namedItem("restrictSpecial"),
+      restrictDigits: secondForm.elements.namedItem("restrictDigits"),
     };
     assert.ok(controls.lengthSelect, "length select exists");
 
@@ -120,5 +120,23 @@ describe("passhash web component", () => {
     assert.equal(controls.requireMixedCase.checked, true);
     assert.equal(controls.restrictSpecial.checked, true);
     assert.equal(controls.restrictDigits.checked, false);
+  });
+
+  test("shared URL populates site tag using domain extraction", async () => {
+    localStorage.clear();
+    window.location.href = "https://app.test/?url=https://sub.example.co.uk/path";
+    const el = document.createElement("passhash-app");
+    customElements.upgrade(el);
+    document.body.appendChild(el);
+    el.connectedCallback?.();
+    await tick();
+    const form = el.querySelector("form");
+    assert.ok(form, "form should exist");
+    const controls = {
+      siteTag: form.elements.namedItem("siteTag"),
+      masterKey: form.elements.namedItem("masterKey"),
+    };
+    assert.equal(controls.siteTag.value, "example");
+    assert.equal(document.activeElement, controls.masterKey);
   });
 });
