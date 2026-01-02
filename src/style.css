@@ -1,0 +1,114 @@
+:root {
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --text: #0a0a0a;
+  --muted: #0f172a;
+  --border: #d4dde9;
+  --border-input: #cbd5e1;
+  --accent: #0ea5e9;
+  --accent-muted: #e2e8f0;
+  --input-bg: #f8fafc;
+  --readonly-bg: #eef2ff;
+  font-family: system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+
+passhash-app {
+  width: min(640px, 100%);
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 1.5rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+
+  h1 {
+    margin: 0 0 1rem;
+    font-size: 1.25rem;
+  }
+
+  .field {
+    margin-bottom: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  label {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: var(--muted);
+  }
+
+  input[type="text"],
+  input[type="password"],
+  input[readonly],
+  select {
+    font-size: 1rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-input);
+    background: var(--input-bg);
+  }
+
+  input[readonly] {
+    background: var(--readonly-bg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+
+    > .field {
+      flex: 1 1 160px;
+    }
+  }
+
+  .options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .actions {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  button {
+    padding: 0.65rem 1rem;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent);
+    color: white;
+    font-weight: 700;
+    cursor: pointer;
+
+    &.secondary {
+      background: var(--accent-muted);
+      color: var(--muted);
+    }
+  }
+
+  datalist option {
+    font-size: 0.95rem;
+  }
+}
