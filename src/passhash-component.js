@@ -550,7 +550,7 @@ class PasshashApp extends HTMLElement {
    */
   bookmarkletHref() {
     const toolUrl = this.absoluteToolUrl();
-    const code = `(()=>{const tool='${toolUrl}';const u=new URL(tool);u.searchParams.set('url',window.location.href);window.open(u.toString(),'passhash-popup','width=460,height=760,resizable=yes');})();`;
+    const code = `(()=>{const tool='${toolUrl}';const u=new URL(tool);u.searchParams.set('url',window.location.href);window.open(u.toString(),'passhash-popup','width=460,height=640,resizable=yes');})();`;
     return `javascript:${code}`;
   }
 
