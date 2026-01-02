@@ -13,17 +13,25 @@ class PasshashApp extends HTMLElement {
    */
   #copiedTimer = null;
 
+  /**
+   * Default option values for saved sites.
+   * @type {{length: number, requireDigit: boolean, requirePunctuation: boolean, requireMixedCase: boolean, restrictSpecial: boolean, restrictDigits: boolean}}
+   */
+  #defaultOptions = {
+    length: 8,
+    requireDigit: true,
+    requirePunctuation: true,
+    requireMixedCase: true,
+    restrictSpecial: false,
+    restrictDigits: false,
+  };
+
   constructor() {
     super();
     this.state = {
       siteTag: "",
       masterKey: "",
-      length: 8,
-      requireDigit: true,
-      requirePunctuation: true,
-      requireMixedCase: true,
-      restrictSpecial: false,
-      restrictDigits: false,
+      ...this.#defaultOptions,
       result: "",
       suggestions: this.loadSiteTags(),
     };
@@ -47,34 +55,39 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Central event dispatcher for delegated events.
-   * @param {Event} event
-   * @returns {Promise<void>}
-   */
+    * Central event dispatcher for delegated events.
+    * @param {Event} event
+    * @returns {Promise<void>}
+    */
   async handleEvent(event) {
     const target = event.target;
-    if (event.type === "input" || event.type === "change") {
-      if (target.id === "siteTag") {
-        this.applyStoredOptions(target.value);
-      }
-    }
-    if (event.type === "keydown") {
-      if (target.id === "siteTag" && event.key === "Enter") {
-        const next = this.querySelector("#masterKey");
-        if (next) {
-          event.preventDefault();
-          next.focus();
+    switch (event.type) {
+      case "input":
+      case "change":
+        if (target.id === "siteTag") {
+          this.applyStoredOptions(target.value);
         }
-      }
-    }
-    if (event.type === "click") {
-      if (target.id === "bump") {
-        await this.handleBump();
-      }
-    }
-    if (event.type === "submit") {
-      event.preventDefault();
-      await this.onSubmit();
+        break;
+      case "keydown":
+        if (target.id === "siteTag" && event.key === "Enter") {
+          const next = this.querySelector("#masterKey");
+          if (next) {
+            event.preventDefault();
+            next.focus();
+          }
+        }
+        break;
+      case "click":
+        if (target.id === "bump") {
+          await this.handleBump();
+        }
+        break;
+      case "submit":
+        event.preventDefault();
+        await this.onSubmit();
+        break;
+      default:
+        break;
     }
   }
 
@@ -83,19 +96,18 @@ class PasshashApp extends HTMLElement {
    * @returns {{tag: string, options: {length: number, requireDigit: boolean, requirePunctuation: boolean, requireMixedCase: boolean, restrictSpecial: boolean, restrictDigits: boolean}}[]}
    */
   loadSiteTags() {
-    const defaults = this.defaultOptions();
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (!stored) return [];
       const parsed = JSON.parse(stored);
       if (Array.isArray(parsed)) {
         if (parsed.length && typeof parsed[0] === "string") {
-          return parsed.map((tag) => ({tag, options: {...defaults}}));
+          return parsed.map((tag) => ({tag, options: {...this.#defaultOptions}}));
         }
         return parsed
           .map((item) => {
             if (item && typeof item.tag === "string") {
-              return {tag: item.tag, options: {...defaults, ...item.options}};
+              return {tag: item.tag, options: {...this.#defaultOptions, ...item.options}};
             }
             return null;
           })
@@ -109,21 +121,6 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Default option values for saved sites.
-   * @returns {{length: number, requireDigit: boolean, requirePunctuation: boolean, requireMixedCase: boolean, restrictSpecial: boolean, restrictDigits: boolean}}
-   */
-  defaultOptions() {
-    return {
-      length: 8,
-      requireDigit: true,
-      requirePunctuation: true,
-      requireMixedCase: true,
-      restrictSpecial: false,
-      restrictDigits: false,
-    };
-  }
-
-  /**
    * Compute the hash word using current state.
    * @returns {Promise<void>}
    */
@@ -133,27 +130,16 @@ class PasshashApp extends HTMLElement {
       this.updateResult();
       return;
     }
-    const {
-      siteTag,
-      masterKey,
-      length,
-      requireDigit,
-      requirePunctuation,
-      requireMixedCase,
-      restrictSpecial,
-      restrictDigits,
-    } = this.state;
-    const result = await generateHashWord(
-      siteTag,
-      masterKey,
-      length,
-      requireDigit,
-      requirePunctuation,
-      requireMixedCase,
-      restrictSpecial,
-      restrictDigits
+    this.state.result = await generateHashWord(
+      this.state.siteTag,
+      this.state.masterKey,
+      this.state.length,
+      this.state.requireDigit,
+      this.state.requirePunctuation,
+      this.state.requireMixedCase,
+      this.state.restrictSpecial,
+      this.state.restrictDigits
     );
-    this.state.result = result;
     this.updateResult();
   }
 
@@ -189,21 +175,22 @@ class PasshashApp extends HTMLElement {
     const current = this.querySelector("#siteTag")?.value ?? this.state.siteTag;
     this.state.siteTag = bumpSiteTag(current);
     this.updateInputs();
+    await this.compute();
   }
 
   /**
    * Sync input fields to current state.
    * @returns {void}
-    */
+   */
   updateInputs() {
     const input = this.querySelector("#siteTag");
     if (input) input.value = this.state.siteTag;
   }
 
   /**
-    * Update the result field in the DOM.
-    * @returns {void}
-    */
+   * Update the result field in the DOM.
+   * @returns {void}
+   */
   updateResult() {
     const out = this.querySelector("#result");
     if (out) out.value = this.state.result;
@@ -343,10 +330,10 @@ class PasshashApp extends HTMLElement {
           <label for="masterKey">Master Key</label>
           <input id="masterKey" name="masterKey" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" />
         </div>
-      <div class="field">
-        <label for="result">Hash Word <span class="copied-badge">Copied</span></label>
-        <input id="result" name="result" type="text" readonly />
-      </div>
+        <div class="field">
+          <label for="result">Hash Word <span class="copied-badge">Copied</span></label>
+          <input id="result" name="result" type="text" readonly />
+        </div>
         <div class="actions">
           <button id="generate" type="submit">Generate</button>
           <button id="bump" type="button" class="secondary">Bump</button>
@@ -372,12 +359,12 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-    * Render a checkbox input/label pair.
-    * @param {string} id
-    * @param {string} label
-    * @param {boolean} checked
-    * @returns {string}
-    */
+   * Render a checkbox input/label pair.
+   * @param {string} id
+   * @param {string} label
+   * @param {boolean} checked
+   * @returns {string}
+   */
   checkbox(id, label, checked) {
     return `
       <label class="option">
