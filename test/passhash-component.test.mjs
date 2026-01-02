@@ -59,7 +59,7 @@ describe("passhash web component", () => {
     form.restrictSpecial.checked = false;
     form.restrictDigits.checked = false;
 
-    await el.onSubmit();
+    await el.generateAndCopy();
 
     assert.equal(el.state.result, "CipQnU0%");
     assert.equal(getCopied(), "CipQnU0%");
@@ -84,7 +84,7 @@ describe("passhash web component", () => {
     form.requireMixedCase.checked = true;
     form.restrictSpecial.checked = true;
     form.restrictDigits.checked = false;
-    await first.onSubmit();
+    await first.generateAndCopy();
     const stored = JSON.parse(localStorage.getItem("passhash.siteTags"));
     assert.equal(stored.length, 1);
     assert.equal(stored[0].options.length, 12);
@@ -157,7 +157,7 @@ describe("passhash web component", () => {
     form.requireMixedCase.checked = true;
     form.restrictSpecial.checked = false;
     form.restrictDigits.checked = false;
-    await el.onSubmit();
+    await el.generateAndCopy();
 
     let stored = JSON.parse(localStorage.getItem("passhash.siteTags"));
     assert.equal(stored.length, 1);
@@ -166,7 +166,7 @@ describe("passhash web component", () => {
 
     form.lengthSelect.value = "12";
     form.requireDigit.checked = false;
-    await el.handleBump();
+    await el.bumpAndGenerate();
 
     stored = JSON.parse(localStorage.getItem("passhash.siteTags"));
     assert.equal(stored.length, 1);

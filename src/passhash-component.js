@@ -7,6 +7,7 @@ const STORAGE_KEY = "passhash.siteTags";
  * Basic functionality only; styles to be improved later.
  */
 class PasshashApp extends HTMLElement {
+  // region Fields and defaults
   /**
    * Timer id for hiding the copied badge.
    * @type {number|null}
@@ -26,6 +27,20 @@ class PasshashApp extends HTMLElement {
   #form = null;
 
   /**
+   * Stores the component state.
+   * @type {{}}
+   */
+  #state = {};
+
+  /**
+   * Public accessor for the component state bag.
+   * @returns {{}}
+   */
+  get state() {
+    return this.#state;
+  }
+
+  /**
    * Default option values for saved sites.
    * @type {{length: number, requireDigit: boolean, requirePunctuation: boolean, requireMixedCase: boolean, restrictSpecial: boolean, restrictDigits: boolean}}
    */
@@ -43,10 +58,12 @@ class PasshashApp extends HTMLElement {
    * @type {string}
    */
   #listId = `passhash-sites-${Math.random().toString(36).slice(2)}`;
+  // endregion
 
+  // region Component lifecycle
   constructor() {
     super();
-    this.state = {
+    this.#state = {
       siteTag: "",
       masterKey: "",
       ...this.#defaultOptions,
@@ -56,9 +73,9 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Lifecycle: attach events and render content.
-   * @returns {void}
-   */
+    * Lifecycle: attach events and render content.
+    * @returns {void}
+    */
   connectedCallback() {
     this.render();
     this.registerEvents();
@@ -74,7 +91,9 @@ class PasshashApp extends HTMLElement {
     this.cleanupEvents();
     this.#form = null;
   }
+  // endregion
 
+  // region Event handling
   /**
    * Central event dispatcher for delegated events.
    * @param {Event} event
@@ -100,84 +119,16 @@ class PasshashApp extends HTMLElement {
         break;
       case "click":
         if (target.dataset.action === "bump") {
-          await this.handleBump();
+          await this.bumpAndGenerate();
         }
         break;
       case "submit":
         event.preventDefault();
-        await this.onSubmit();
+        await this.generateAndCopy();
         break;
       default:
         break;
     }
-  }
-
-  /**
-   * Prefill a site tag and apply stored options if available.
-   * @param {string} tag
-   * @returns {void}
-   */
-  prefillSiteTag(tag) {
-    const controls = this.getFormControls();
-    if (!controls) return;
-    controls.siteTag.value = tag;
-    this.state.siteTag = tag;
-    this.applyStoredOptions(tag);
-    if (controls.masterKey) {
-      controls.masterKey.focus();
-    }
-  }
-
-  /**
-   * Load stored site tags and options from localStorage.
-   * @returns {{tag: string, options: {length: number, requireDigit: boolean, requirePunctuation: boolean, requireMixedCase: boolean, restrictSpecial: boolean, restrictDigits: boolean}}[]}
-   */
-  loadSiteTags() {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (!stored) return [];
-      const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed)) {
-        if (parsed.length && typeof parsed[0] === "string") {
-          return parsed.map((tag) => ({tag, options: {...this.#defaultOptions}}));
-        }
-        return parsed
-          .map((item) => {
-            if (item && typeof item.tag === "string") {
-              return {tag: item.tag, options: {...this.#defaultOptions, ...item.options}};
-            }
-            return null;
-          })
-          .filter(Boolean);
-      }
-      return [];
-    } catch (e) {
-      console.warn("Failed to load site tags", e);
-      return [];
-    }
-  }
-
-  /**
-   * Compute the hash word using current state.
-   * @returns {Promise<void>}
-   */
-  async compute() {
-    if (!this.state.siteTag || !this.state.masterKey) {
-      this.state.result = "";
-      this.updateResult();
-      return;
-    }
-    this.state.result = await generateHashWord(
-      this.state.siteTag,
-      this.state.masterKey,
-      this.state.length,
-      this.state.requireDigit,
-      this.state.requirePunctuation,
-      this.state.requireMixedCase,
-      this.state.restrictSpecial,
-      this.state.restrictDigits
-    );
-    this.updateResult();
   }
 
   /**
@@ -203,94 +154,22 @@ class PasshashApp extends HTMLElement {
     this.removeEventListener("keydown", this);
     this.removeEventListener("submit", this);
   }
+  // endregion
 
+  // region Prefill and focus
   /**
-   * Bump the site tag counter.
-   * @returns {Promise<void>}
+   * Prefill a site tag and apply stored options if available.
+   * @param {string} tag
+   * @returns {void}
    */
-  async handleBump() {
+  prefillSiteTag(tag) {
     const controls = this.getFormControls();
     if (!controls) return;
-    const current = controls.siteTag?.value || this.state.siteTag;
-    if (!current) return;
-    const bumped = bumpSiteTag(current);
-    if (controls.siteTag) {
-      controls.siteTag.value = bumped;
-    }
-    this.state.siteTag = bumped;
-    await this.onSubmit();
-  }
-
-  /**
-   * Sync input fields to current state.
-   * @returns {void}
-   */
-  updateInputs() {
-    const controls = this.getFormControls();
-    if (!controls) return;
-    controls.siteTag.value = this.state.siteTag;
-    controls.lengthSelect.value = String(this.state.length);
-    controls.requireDigit.checked = this.state.requireDigit;
-    controls.requirePunctuation.checked = this.state.requirePunctuation;
-    controls.requireMixedCase.checked = this.state.requireMixedCase;
-    controls.restrictSpecial.checked = this.state.restrictSpecial;
-    controls.restrictDigits.checked = this.state.restrictDigits;
-  }
-
-  /**
-   * Update the result field in the DOM.
-   * @returns {void}
-   */
-  updateResult() {
-    const out = this.querySelector('input[name="result"]');
-    if (out) out.value = this.state.result;
-  }
-
-  /**
-   * Copy the current hash word to the clipboard if available.
-   * @returns {Promise<boolean>} true if copied
-   */
-  async copyResult() {
-    if (!this.state.result) return false;
-    const text = this.state.result;
-    if (!navigator?.clipboard?.writeText) return false;
-    try {
-      await navigator.clipboard.writeText(text);
-      this.showCopied();
-      return true;
-    } catch (err) {
-      console.warn("Clipboard write failed", err);
-      return false;
-    }
-  }
-
-  /**
-   * Focus and select the result field.
-   * @returns {void}
-   */
-  focusResult() {
-    const out = this.querySelector('input[name="result"]');
-    if (out) {
-      out.focus();
-      out.select();
-    }
-  }
-
-  /**
-   * Handle form submission: compute, copy, focus result.
-   * @returns {Promise<void>}
-   */
-  async onSubmit() {
-    this.readFormState();
-    await this.compute();
-    this.saveSiteOptions();
-    if (this.state.result) {
-      const copied = await this.copyResult();
-      this.focusResult();
-      if (copied) this.closeIfPopup();
-    } else {
-      const controls = this.getFormControls();
-      controls?.masterKey?.focus();
+    controls.siteTag.value = tag;
+    this.state.siteTag = tag;
+    this.applyStoredOptions(tag);
+    if (controls.masterKey) {
+      controls.masterKey.focus();
     }
   }
 
@@ -319,6 +198,37 @@ class PasshashApp extends HTMLElement {
       controls.masterKey?.focus();
     } else {
       controls.siteTag?.focus();
+    }
+  }
+  // endregion
+
+  // region Storage and suggestions
+  /**
+   * Load stored site tags and options from localStorage.
+   * @returns {{tag: string, options: {length: number, requireDigit: boolean, requirePunctuation: boolean, requireMixedCase: boolean, restrictSpecial: boolean, restrictDigits: boolean}}[]}
+   */
+  loadSiteTags() {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (!stored) return [];
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed)) {
+        if (parsed.length && typeof parsed[0] === "string") {
+          return parsed.map((tag) => ({tag, options: {...this.#defaultOptions}}));
+        }
+        return parsed
+          .map((item) => {
+            if (item && typeof item.tag === "string") {
+              return {tag: item.tag, options: {...this.#defaultOptions, ...item.options}};
+            }
+            return null;
+          })
+          .filter(Boolean);
+      }
+      return [];
+    } catch (e) {
+      console.warn("Failed to load site tags", e);
+      return [];
     }
   }
 
@@ -386,38 +296,38 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Temporarily show the "Copied" badge.
-   * @returns {void}
+   * Find the highest bumped version for a base tag, if stored.
+   * @param {string} base
+   * @returns {string|null}
    */
-  showCopied() {
-    const badge = this.querySelector(".copied-badge");
-    if (badge) {
-      badge.classList.add("visible");
-    }
-    clearTimeout(this.#copiedTimer);
-    this.#copiedTimer = setTimeout(() => {
-      const b = this.querySelector(".copied-badge");
-      if (b) b.classList.remove("visible");
-    }, 1200);
+  findHighestBump(base) {
+    const bumps = this.state.suggestions
+      .map((item) => {
+        if (item.tag === base) return {tag: item.tag, num: 0};
+        const m = item.tag.match(/^(.+):([0-9]+)$/);
+        if (m && m[1] === base) {
+          return {tag: item.tag, num: parseInt(m[2], 10)};
+        }
+        return null;
+      })
+      .filter(Boolean);
+    if (!bumps.length) return null;
+    bumps.sort((a, b) => b.num - a.num);
+    return bumps[0].tag;
   }
 
   /**
-   * Read form fields into component state.
+   * Refresh the datalist options to reflect current suggestions.
    * @returns {void}
    */
-  readFormState() {
-    const controls = this.getFormControls();
-    if (!controls) return;
-    this.state.siteTag = controls.siteTag.value;
-    this.state.masterKey = controls.masterKey.value;
-    this.state.length = parseInt(controls.lengthSelect.value, 10);
-    this.state.requireDigit = controls.requireDigit.checked;
-    this.state.requirePunctuation = controls.requirePunctuation.checked;
-    this.state.requireMixedCase = controls.requireMixedCase.checked;
-    this.state.restrictSpecial = controls.restrictSpecial.checked;
-    this.state.restrictDigits = controls.restrictDigits.checked;
+  refreshDatalist() {
+    const datalist = this.querySelector(`datalist#${this.#listId}`);
+    if (!datalist) return;
+    datalist.innerHTML = this.state.suggestions.map((item) => `<option value="${item.tag}"></option>`).join("");
   }
+  // endregion
 
+  // region Form utilities
   /**
    * Get commonly used form controls.
    * @returns {{siteTag: HTMLInputElement, masterKey: HTMLInputElement, lengthSelect: HTMLSelectElement, requireDigit: HTMLInputElement, requirePunctuation: HTMLInputElement, requireMixedCase: HTMLInputElement, restrictSpecial: HTMLInputElement, restrictDigits: HTMLInputElement}}
@@ -439,26 +349,168 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Find the highest bumped version for a base tag, if stored.
-   * @param {string} base
-   * @returns {string|null}
+   * Read form fields into component state.
+   * @returns {void}
    */
-  findHighestBump(base) {
-    const bumps = this.state.suggestions
-      .map((item) => {
-        if (item.tag === base) return {tag: item.tag, num: 0};
-        const m = item.tag.match(/^(.+):([0-9]+)$/);
-        if (m && m[1] === base) {
-          return {tag: item.tag, num: parseInt(m[2], 10)};
-        }
-        return null;
-      })
-      .filter(Boolean);
-    if (!bumps.length) return null;
-    bumps.sort((a, b) => b.num - a.num);
-    return bumps[0].tag;
+  readFormState() {
+    const controls = this.getFormControls();
+    if (!controls) return;
+    this.state.siteTag = controls.siteTag.value;
+    this.state.masterKey = controls.masterKey.value;
+    this.state.length = parseInt(controls.lengthSelect.value, 10);
+    this.state.requireDigit = controls.requireDigit.checked;
+    this.state.requirePunctuation = controls.requirePunctuation.checked;
+    this.state.requireMixedCase = controls.requireMixedCase.checked;
+    this.state.restrictSpecial = controls.restrictSpecial.checked;
+    this.state.restrictDigits = controls.restrictDigits.checked;
   }
 
+  /**
+   * Sync input fields to current state.
+   * @returns {void}
+   */
+  updateInputs() {
+    const controls = this.getFormControls();
+    if (!controls) return;
+    controls.siteTag.value = this.state.siteTag;
+    controls.lengthSelect.value = String(this.state.length);
+    controls.requireDigit.checked = this.state.requireDigit;
+    controls.requirePunctuation.checked = this.state.requirePunctuation;
+    controls.requireMixedCase.checked = this.state.requireMixedCase;
+    controls.restrictSpecial.checked = this.state.restrictSpecial;
+    controls.restrictDigits.checked = this.state.restrictDigits;
+  }
+  // endregion
+
+  // region Hash workflow
+  /**
+   * Compute the hash word using current state.
+   * @returns {Promise<void>}
+   */
+  async compute() {
+    if (!this.state.siteTag || !this.state.masterKey) {
+      this.state.result = "";
+      this.updateResult();
+      return;
+    }
+    this.state.result = await generateHashWord(
+      this.state.siteTag,
+      this.state.masterKey,
+      this.state.length,
+      this.state.requireDigit,
+      this.state.requirePunctuation,
+      this.state.requireMixedCase,
+      this.state.restrictSpecial,
+      this.state.restrictDigits
+    );
+    this.updateResult();
+  }
+
+  /**
+   * Run the full generation flow: read, compute, persist, copy, focus, and close popups.
+   * @returns {Promise<void>}
+   */
+  async generateAndCopy() {
+    this.readFormState();
+    await this.compute();
+    this.saveSiteOptions();
+    if (this.state.result) {
+      const copied = await this.copyResult();
+      this.focusResult();
+      if (copied) this.closeIfPopup();
+    } else {
+      const controls = this.getFormControls();
+      controls?.masterKey?.focus();
+    }
+  }
+
+  /**
+   * Bump the site tag counter and regenerate.
+   * @returns {Promise<void>}
+   */
+  async bumpAndGenerate() {
+    const controls = this.getFormControls();
+    if (!controls) return;
+    const current = controls.siteTag?.value || this.state.siteTag;
+    if (!current) return;
+    const bumped = bumpSiteTag(current);
+    if (controls.siteTag) {
+      controls.siteTag.value = bumped;
+    }
+    this.state.siteTag = bumped;
+    await this.generateAndCopy();
+  }
+  // endregion
+
+  // region Result handling
+  /**
+   * Update the result field in the DOM.
+   * @returns {void}
+   */
+  updateResult() {
+    const out = this.querySelector('input[name="result"]');
+    if (out) out.value = this.state.result;
+  }
+
+  /**
+   * Copy the current hash word to the clipboard if available.
+   * @returns {Promise<boolean>} true if copied
+   */
+  async copyResult() {
+    if (!this.state.result) return false;
+    const text = this.state.result;
+    if (!navigator?.clipboard?.writeText) return false;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.showCopied();
+      return true;
+    } catch (err) {
+      console.warn("Clipboard write failed", err);
+      return false;
+    }
+  }
+
+  /**
+   * Temporarily show the "Copied" badge.
+   * @returns {void}
+   */
+  showCopied() {
+    const badge = this.querySelector(".copied-badge");
+    if (badge) {
+      badge.classList.add("visible");
+    }
+    clearTimeout(this.#copiedTimer);
+    this.#copiedTimer = setTimeout(() => {
+      const b = this.querySelector(".copied-badge");
+      if (b) b.classList.remove("visible");
+    }, 1200);
+  }
+
+  /**
+   * Focus and select the result field.
+   * @returns {void}
+   */
+  focusResult() {
+    const out = this.querySelector('input[name="result"]');
+    if (out) {
+      out.focus();
+      out.select();
+    }
+  }
+
+  /**
+   * Close the window if the app is running in a popup (detected on demand).
+   * @returns {void}
+   */
+  closeIfPopup() {
+    const isPopup = !!window.opener && window.opener !== window;
+    if (!isPopup) return;
+    clearTimeout(this.#closeTimer);
+    this.#closeTimer = setTimeout(() => window.close(), 200);
+  }
+  // endregion
+
+  // region Rendering and links
   /**
    * Render the component markup into the light DOM.
    * @returns {void}
@@ -556,27 +608,6 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Close the window if the app is running in a popup (detected on demand).
-   * @returns {void}
-   */
-  closeIfPopup() {
-    const isPopup = !!window.opener && window.opener !== window;
-    if (!isPopup) return;
-    clearTimeout(this.#closeTimer);
-    this.#closeTimer = setTimeout(() => window.close(), 600);
-  }
-
-  /**
-   * Refresh the datalist options to reflect current suggestions.
-   * @returns {void}
-   */
-  refreshDatalist() {
-    const datalist = this.querySelector(`datalist#${this.#listId}`);
-    if (!datalist) return;
-    datalist.innerHTML = this.state.suggestions.map((item) => `<option value="${item.tag}"></option>`).join("");
-  }
-
-  /**
    * Render a checkbox input/label pair.
    * @param {string} id
    * @param {string} label
@@ -591,6 +622,7 @@ class PasshashApp extends HTMLElement {
       </label>
     `;
   }
+  // endregion
 }
 
 customElements.define("passhash-app", PasshashApp);
