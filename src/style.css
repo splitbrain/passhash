@@ -1,6 +1,6 @@
 :root {
   --bg: #f4f7fb;
-  --surface: #ffffff;
+  --surface: #fff;
   --text: #0a0a0a;
   --muted: #0f172a;
   --border: #d4dde9;
@@ -9,6 +9,7 @@
   --accent-muted: #e2e8f0;
   --input-bg: #f8fafc;
   --readonly-bg: #eef2ff;
+
   font-family: system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -32,7 +33,7 @@ passhash-app {
   background: var(--surface);
   padding: 1.5rem;
   margin: 1.5rem;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 5%);
 
   h1 {
     margin: 0 0 1rem;

@@ -9,10 +9,10 @@ async function getSubtle() {
     return globalThis.crypto.subtle;
   }
   try {
-    const {webcrypto} = await import("node:crypto");
+    const { webcrypto } = await import('node:crypto');
     return webcrypto.subtle;
   } catch (err) {
-    throw new Error("SubtleCrypto not available: " + err);
+    throw new Error(`SubtleCrypto not available: ${err}`);
   }
 }
 
@@ -22,17 +22,102 @@ async function getSubtle() {
  * @returns {string}
  */
 function bytesToBase64(bytes) {
-  if (typeof Buffer !== "undefined") {
-    return Buffer.from(bytes).toString("base64");
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(bytes).toString('base64');
   }
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
     binary += String.fromCharCode(bytes[i]);
   }
-  if (typeof btoa === "function") {
+  if (typeof btoa === 'function') {
     return btoa(binary);
   }
-  throw new Error("No base64 encoder available");
+  throw new Error('No base64 encoder available');
+}
+
+/**
+ * Ensure a character class is present by injecting into the string head.
+ * @param {string} sInput
+ * @param {number} offset
+ * @param {number} reserved
+ * @param {number} seed
+ * @param {number} lenOut
+ * @param {number} cStart
+ * @param {number} cNum
+ * @returns {string}
+ */
+function injectSpecialCharacter(sInput, offset, reserved, seed, lenOut, cStart, cNum) {
+  const pos0 = seed % lenOut;
+  const pos = (pos0 + offset) % lenOut;
+
+  for (let i = 0; i < lenOut - reserved; i += 1) {
+    const i2 = (pos0 + reserved + i) % lenOut;
+    const c = sInput.charCodeAt(i2);
+    if (c >= cStart && c < cStart + cNum) {
+      return sInput;
+    }
+  }
+
+  const sHead = pos > 0 ? sInput.substring(0, pos) : '';
+  const injectedChar = String.fromCharCode(((seed + sInput.charCodeAt(pos)) % cNum) + cStart);
+  const sTail = pos + 1 < sInput.length ? sInput.substring(pos + 1, sInput.length) : '';
+  return sHead + injectedChar + sTail;
+}
+
+/**
+ * Replace punctuation/special characters with alphabetic characters.
+ * @param {string} sInput
+ * @param {number} seed
+ * @param {number} lenOut
+ * @returns {string}
+ */
+function removeSpecialCharacters(sInput, seed, lenOut) {
+  let s = '';
+  let i = 0;
+  while (i < lenOut) {
+    const j = sInput.substring(i).search(/[^a-z0-9]/i);
+    if (j < 0) {
+      break;
+    }
+    if (j > 0) {
+      s += sInput.substring(i, i + j);
+    }
+    const charCode = ((seed + i) % 26) + 65;
+    s += String.fromCharCode(charCode);
+    i += j + 1;
+  }
+  if (i < sInput.length) {
+    s += sInput.substring(i);
+  }
+  return s;
+}
+
+/**
+ * Convert a string to digits only.
+ * @param {string} sInput
+ * @param {number} seed
+ * @param {number} lenOut
+ * @returns {string}
+ */
+function convertToDigits(sInput, seed, lenOut) {
+  let s = '';
+  let i = 0;
+  while (i < lenOut) {
+    const j = sInput.substring(i).search(/[^0-9]/i);
+    if (j < 0) {
+      break;
+    }
+    if (j > 0) {
+      s += sInput.substring(i, i + j);
+    }
+    const digitCode = ((seed + sInput.charCodeAt(i)) % 10) + 48;
+    s += String.fromCharCode(digitCode);
+    i += j + 1;
+  }
+  if (i < sInput.length) {
+    s += sInput.substring(i);
+  }
+  return s;
 }
 
 /**
@@ -41,19 +126,19 @@ function bytesToBase64(bytes) {
  * @param {string} data
  * @returns {Promise<string>} base64 string without padding
  */
-export async function b64_hmac_sha1(key, data) {
+export async function b64HmacSha1(key, data) {
   const subtle = await getSubtle();
   const encoder = new TextEncoder();
   const cryptoKey = await subtle.importKey(
-    "raw",
+    'raw',
     encoder.encode(key),
-    {name: "HMAC", hash: {name: "SHA-1"}},
+    { name: 'HMAC', hash: { name: 'SHA-1' } },
     false,
-    ["sign"]
+    ['sign'],
   );
-  const signature = await subtle.sign("HMAC", cryptoKey, encoder.encode(data));
+  const signature = await subtle.sign('HMAC', cryptoKey, encoder.encode(data));
   const base64 = bytesToBase64(new Uint8Array(signature));
-  return base64.replace(/=+$/, ""); // match legacy behavior with empty padding
+  return base64.replace(/=+$/, ''); // match legacy behavior with empty padding
 }
 
 /**
@@ -76,12 +161,12 @@ export async function generateHashWord(
   requirePunctuation,
   requireMixedCase,
   restrictSpecial,
-  restrictDigits
+  restrictDigits,
 ) {
-  let s = await b64_hmac_sha1(masterKey, siteTag);
+  let s = await b64HmacSha1(masterKey, siteTag);
 
   let sum = 0;
-  for (let i = 0; i < s.length; i++) {
+  for (let i = 0; i < s.length; i += 1) {
     sum += s.charCodeAt(i);
   }
 
@@ -112,13 +197,13 @@ export async function generateHashWord(
  * @returns {string}
  */
 export function bumpSiteTag(siteTag) {
-  let tag = siteTag.replace(/^[ \t]*(.*)[ \t]*$/, "$1");
+  let tag = siteTag.replace(/^[ \t]*(.*)[ \t]*$/, '$1');
   if (tag) {
     const splitTag = tag.match(/^(.*):([0-9]+)?$/);
     if (splitTag == null || splitTag.length < 3) {
-      tag += ":1";
+      tag += ':1';
     } else {
-      tag = `${splitTag[1]}:${parseInt(splitTag[2]) + 1}`;
+      tag = `${splitTag[1]}:${parseInt(splitTag[2], 10) + 1}`;
     }
   }
   return tag;
@@ -133,97 +218,14 @@ export function extractSiteTag(input) {
   try {
     const normalized = input.match(/^https?:\/\//i) ? input : `https://${input}`;
     const url = new URL(normalized);
-    const h = url.host.split(".");
-    if (h.length <= 1) return (input || "").trim() || null;
-    if (h.length > 2 && h[h.length - 1].length === 2 && h[h.length - 2] === "co") {
+    const h = url.host.split('.');
+    if (h.length <= 1) return (input || '').trim() || null;
+    if (h.length > 2 && h[h.length - 1].length === 2 && h[h.length - 2] === 'co') {
       return h[h.length - 3];
     }
     return h[h.length - 2];
   } catch (e) {
-    const trimmed = (input || "").trim();
-    return trimmed ? trimmed : null;
+    const trimmed = (input || '').trim();
+    return trimmed || null;
   }
-}
-
-/**
- * Ensure a character class is present by injecting into the string head.
- * @param {string} sInput
- * @param {number} offset
- * @param {number} reserved
- * @param {number} seed
- * @param {number} lenOut
- * @param {number} cStart
- * @param {number} cNum
- * @returns {string}
- */
-function injectSpecialCharacter(sInput, offset, reserved, seed, lenOut, cStart, cNum) {
-  const pos0 = seed % lenOut;
-  const pos = (pos0 + offset) % lenOut;
-
-  for (let i = 0; i < lenOut - reserved; i++) {
-    const i2 = (pos0 + reserved + i) % lenOut;
-    const c = sInput.charCodeAt(i2);
-    if (c >= cStart && c < cStart + cNum) {
-      return sInput;
-    }
-  }
-
-  const sHead = pos > 0 ? sInput.substring(0, pos) : "";
-  const sInject = String.fromCharCode(((seed + sInput.charCodeAt(pos)) % cNum) + cStart);
-  const sTail = pos + 1 < sInput.length ? sInput.substring(pos + 1, sInput.length) : "";
-  return sHead + sInject + sTail;
-}
-
-/**
- * Replace punctuation/special characters with alphabetic characters.
- * @param {string} sInput
- * @param {number} seed
- * @param {number} lenOut
- * @returns {string}
- */
-function removeSpecialCharacters(sInput, seed, lenOut) {
-  let s = "";
-  let i = 0;
-  while (i < lenOut) {
-    const j = sInput.substring(i).search(/[^a-z0-9]/i);
-    if (j < 0) {
-      break;
-    }
-    if (j > 0) {
-      s += sInput.substring(i, i + j);
-    }
-    s += String.fromCharCode((seed + i) % 26 + 65);
-    i += j + 1;
-  }
-  if (i < sInput.length) {
-    s += sInput.substring(i);
-  }
-  return s;
-}
-
-/**
- * Convert a string to digits only.
- * @param {string} sInput
- * @param {number} seed
- * @param {number} lenOut
- * @returns {string}
- */
-function convertToDigits(sInput, seed, lenOut) {
-  let s = "";
-  let i = 0;
-  while (i < lenOut) {
-    const j = sInput.substring(i).search(/[^0-9]/i);
-    if (j < 0) {
-      break;
-    }
-    if (j > 0) {
-      s += sInput.substring(i, i + j);
-    }
-    s += String.fromCharCode((seed + sInput.charCodeAt(i)) % 10 + 48);
-    i += j + 1;
-  }
-  if (i < sInput.length) {
-    s += sInput.substring(i);
-  }
-  return s;
 }
