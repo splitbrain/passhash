@@ -14,10 +14,16 @@ class PasshashApp extends HTMLElement {
   #copiedTimer = null;
 
   /**
-   * Whether the app is running inside a popup window.
-   * @type {boolean}
+   * Timer id for closing popup windows after copy.
+   * @type {number|null}
    */
-  #isPopup = false;
+  #closeTimer = null;
+
+  /**
+   * Cached reference to the component form.
+   * @type {HTMLFormElement|null}
+   */
+  #form = null;
 
   /**
    * Default option values for saved sites.
@@ -50,11 +56,10 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-    * Lifecycle: attach events and render content.
-    * @returns {void}
-    */
+   * Lifecycle: attach events and render content.
+   * @returns {void}
+   */
   connectedCallback() {
-    this.#isPopup = this.detectPopup();
     this.render();
     this.registerEvents();
     this.consumeSharedParams();
@@ -67,6 +72,7 @@ class PasshashApp extends HTMLElement {
     */
   disconnectedCallback() {
     this.cleanupEvents();
+    this.#form = null;
   }
 
   /**
@@ -85,8 +91,7 @@ class PasshashApp extends HTMLElement {
         break;
       case "keydown":
         if (target.name === "siteTag" && event.key === "Enter") {
-          const form = this.querySelector("form");
-          const controls = form ? this.getFormControls(form) : null;
+          const controls = this.getFormControls();
           if (controls?.masterKey) {
             event.preventDefault();
             controls.masterKey.focus();
@@ -113,9 +118,8 @@ class PasshashApp extends HTMLElement {
    * @returns {void}
    */
   prefillSiteTag(tag) {
-    const form = this.querySelector("form");
-    if (!form) return;
-    const controls = this.getFormControls(form);
+    const controls = this.getFormControls();
+    if (!controls) return;
     controls.siteTag.value = tag;
     this.state.siteTag = tag;
     this.applyStoredOptions(tag);
@@ -205,9 +209,8 @@ class PasshashApp extends HTMLElement {
    * @returns {Promise<void>}
    */
   async handleBump() {
-    const form = this.querySelector("form");
-    if (!form) return;
-    const controls = this.getFormControls(form);
+    const controls = this.getFormControls();
+    if (!controls) return;
     const current = controls.siteTag?.value || this.state.siteTag;
     if (!current) return;
     const bumped = bumpSiteTag(current);
@@ -223,9 +226,8 @@ class PasshashApp extends HTMLElement {
    * @returns {void}
    */
   updateInputs() {
-    const form = this.querySelector("form");
-    if (!form) return;
-    const controls = this.getFormControls(form);
+    const controls = this.getFormControls();
+    if (!controls) return;
     controls.siteTag.value = this.state.siteTag;
     controls.lengthSelect.value = String(this.state.length);
     controls.requireDigit.checked = this.state.requireDigit;
@@ -287,8 +289,7 @@ class PasshashApp extends HTMLElement {
       this.focusResult();
       if (copied) this.closeIfPopup();
     } else {
-      const form = this.querySelector("form");
-      const controls = form ? this.getFormControls(form) : null;
+      const controls = this.getFormControls();
       controls?.masterKey?.focus();
     }
   }
@@ -312,9 +313,8 @@ class PasshashApp extends HTMLElement {
    * @returns {void}
    */
   focusInitialField() {
-    const form = this.querySelector("form");
-    if (!form) return;
-    const controls = this.getFormControls(form);
+    const controls = this.getFormControls();
+    if (!controls) return;
     if (this.state.siteTag) {
       controls.masterKey?.focus();
     } else {
@@ -331,9 +331,8 @@ class PasshashApp extends HTMLElement {
     if (!tag) return;
     const entry = this.state.suggestions.find((item) => item.tag === tag);
     if (!entry) return;
-    const form = this.querySelector("form");
-    if (!form) return;
-    const controls = this.getFormControls(form);
+    const controls = this.getFormControls();
+    if (!controls) return;
     controls.lengthSelect.value = String(entry.options.length);
     controls.requireDigit.checked = entry.options.requireDigit;
     controls.requirePunctuation.checked = entry.options.requirePunctuation;
@@ -407,9 +406,8 @@ class PasshashApp extends HTMLElement {
    * @returns {void}
    */
   readFormState() {
-    const form = this.querySelector("form");
-    if (!form) return;
-    const controls = this.getFormControls(form);
+    const controls = this.getFormControls();
+    if (!controls) return;
     this.state.siteTag = controls.siteTag.value;
     this.state.masterKey = controls.masterKey.value;
     this.state.length = parseInt(controls.lengthSelect.value, 10);
@@ -422,10 +420,12 @@ class PasshashApp extends HTMLElement {
 
   /**
    * Get commonly used form controls.
-   * @param {HTMLFormElement} form
    * @returns {{siteTag: HTMLInputElement, masterKey: HTMLInputElement, lengthSelect: HTMLSelectElement, requireDigit: HTMLInputElement, requirePunctuation: HTMLInputElement, requireMixedCase: HTMLInputElement, restrictSpecial: HTMLInputElement, restrictDigits: HTMLInputElement}}
    */
-  getFormControls(form) {
+  getFormControls() {
+    const form = (this.#form && this.#form.isConnected) ? this.#form : this.querySelector("form");
+    if (!form) return null;
+    this.#form = form;
     return {
       siteTag: form.elements.namedItem("siteTag"),
       masterKey: form.elements.namedItem("masterKey"),
@@ -529,6 +529,7 @@ class PasshashApp extends HTMLElement {
       </details>
     `;
 
+    this.#form = this.querySelector("form");
     this.updateInputs();
     this.updateResult();
   }
@@ -555,21 +556,14 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Detect whether the app is running in a popup window.
-   * @returns {boolean}
-   */
-  detectPopup() {
-    return !!window.opener && window.opener !== window;
-  }
-
-  /**
-   * Close the window if the app is running in a popup.
+   * Close the window if the app is running in a popup (detected on demand).
    * @returns {void}
    */
   closeIfPopup() {
-    if (this.#isPopup) {
-      window.close();
-    }
+    const isPopup = !!window.opener && window.opener !== window;
+    if (!isPopup) return;
+    clearTimeout(this.#closeTimer);
+    this.#closeTimer = setTimeout(() => window.close(), 600);
   }
 
   /**
