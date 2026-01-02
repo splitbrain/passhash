@@ -47,6 +47,27 @@ passhash-app {
     font-weight: 600;
     font-size: 0.95rem;
     color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .copied-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: var(--accent-muted);
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 200ms ease;
+
+    &.visible {
+      opacity: 1;
+    }
   }
 
   input[type="text"],

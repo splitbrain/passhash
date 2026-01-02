@@ -7,6 +7,12 @@ const STORAGE_KEY = "passhash.siteTags";
  * Basic functionality only; styles to be improved later.
  */
 class PasshashApp extends HTMLElement {
+  /**
+   * Timer id for hiding the copied badge.
+   * @type {number|null}
+   */
+  #copiedTimer = null;
+
   constructor() {
     super();
     this.state = {
@@ -47,21 +53,6 @@ class PasshashApp extends HTMLElement {
    */
   async handleEvent(event) {
     const target = event.target;
-    if (event.type === "input" || event.type === "change") {
-      if (target.matches("#siteTag, #masterKey, #length, input[type='checkbox']")) {
-        this.handleInput(event);
-      }
-    }
-    if (event.type === "click") {
-      if (target.id === "generate") {
-        await this.compute();
-        await this.copyResult();
-      }
-      if (target.id === "bump") {
-        await this.handleBump();
-        await this.copyResult();
-      }
-    }
     if (event.type === "keydown") {
       if (target.id === "siteTag" && event.key === "Enter") {
         const next = this.querySelector("#masterKey");
@@ -70,12 +61,15 @@ class PasshashApp extends HTMLElement {
           next.focus();
         }
       }
-      if (target.id === "masterKey" && event.key === "Enter") {
-        event.preventDefault();
-        await this.compute();
-        await this.copyResult();
-        this.focusResult();
+    }
+    if (event.type === "click") {
+      if (target.id === "bump") {
+        await this.handleBump();
       }
+    }
+    if (event.type === "submit") {
+      event.preventDefault();
+      await this.onSubmit();
     }
   }
 
@@ -96,9 +90,9 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-    * Compute the hash word using current state.
-    * @returns {Promise<void>}
-    */
+   * Compute the hash word using current state.
+   * @returns {Promise<void>}
+   */
   async compute() {
     if (!this.state.siteTag || !this.state.masterKey) {
       this.state.result = "";
@@ -148,41 +142,23 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-   * Handle input changes for text/select/checkbox fields.
-   * @param {Event} e
-   * @returns {void}
-   */
-  handleInput(e) {
-    const {name, value, type, checked} = e.target;
-    if (name === "siteTag") this.state.siteTag = value;
-    if (name === "masterKey") this.state.masterKey = value;
-    if (name === "length") this.state.length = parseInt(value, 10);
-    if (type === "checkbox") {
-      this.state[name] = checked;
-    }
-    this.compute();
-  }
-
-  /**
    * Register DOM event listeners using handleEvent.
    * @returns {void}
-    */
+   */
   registerEvents() {
-    this.addEventListener("input", this);
-    this.addEventListener("change", this);
     this.addEventListener("click", this);
     this.addEventListener("keydown", this);
+    this.addEventListener("submit", this);
   }
 
   /**
-    * Remove registered event listeners.
-    * @returns {void}
-    */
+   * Remove registered event listeners.
+   * @returns {void}
+   */
   cleanupEvents() {
-    this.removeEventListener("input", this);
-    this.removeEventListener("change", this);
     this.removeEventListener("click", this);
     this.removeEventListener("keydown", this);
+    this.removeEventListener("submit", this);
   }
 
   /**
@@ -190,9 +166,9 @@ class PasshashApp extends HTMLElement {
    * @returns {Promise<void>}
    */
   async handleBump() {
-    this.state.siteTag = bumpSiteTag(this.state.siteTag);
+    const current = this.querySelector("#siteTag")?.value ?? this.state.siteTag;
+    this.state.siteTag = bumpSiteTag(current);
     this.updateInputs();
-    await this.compute();
   }
 
   /**
@@ -214,15 +190,16 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
-    * Copy the current hash word to the clipboard if available.
-    * @returns {Promise<void>}
-    */
+   * Copy the current hash word to the clipboard if available.
+   * @returns {Promise<void>}
+   */
   async copyResult() {
     if (!this.state.result) return;
     const text = this.state.result;
     if (!navigator?.clipboard?.writeText) return;
     try {
       await navigator.clipboard.writeText(text);
+      this.showCopied();
     } catch (err) {
       console.warn("Clipboard write failed", err);
     }
@@ -241,44 +218,90 @@ class PasshashApp extends HTMLElement {
   }
 
   /**
+   * Handle form submission: compute, copy, focus result.
+   * @returns {Promise<void>}
+   */
+  async onSubmit() {
+    this.readFormState();
+    await this.compute();
+    await this.copyResult();
+    this.focusResult();
+  }
+
+  /**
+   * Temporarily show the "Copied" badge.
+   * @returns {void}
+   */
+  showCopied() {
+    const badge = this.querySelector(".copied-badge");
+    if (badge) {
+      badge.classList.add("visible");
+    }
+    clearTimeout(this.#copiedTimer);
+    this.#copiedTimer = setTimeout(() => {
+      const b = this.querySelector(".copied-badge");
+      if (b) b.classList.remove("visible");
+    }, 1200);
+  }
+
+  /**
+   * Read form fields into component state.
+   * @returns {void}
+   */
+  readFormState() {
+    const form = this.querySelector("form");
+    if (!form) return;
+    this.state.siteTag = form.siteTag.value;
+    this.state.masterKey = form.masterKey.value;
+    this.state.length = parseInt(form.length.value, 10);
+    this.state.requireDigit = form.requireDigit.checked;
+    this.state.requirePunctuation = form.requirePunctuation.checked;
+    this.state.requireMixedCase = form.requireMixedCase.checked;
+    this.state.restrictSpecial = form.restrictSpecial.checked;
+    this.state.restrictDigits = form.restrictDigits.checked;
+  }
+
+  /**
    * Render the component markup into the light DOM.
    * @returns {void}
    */
   render() {
     this.innerHTML = `
-      <h1>Password Hasher</h1>
+      <form id="hashForm" novalidate>
+        <h1>Password Hasher</h1>
+        <div class="field">
+          <label for="siteTag">Site Tag</label>
+          <input id="siteTag" name="siteTag" type="text" list="siteSuggestions" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <datalist id="siteSuggestions">
+            ${this.state.suggestions.map(tag => `<option value="${tag}"></option>`).join("")}
+          </datalist>
+        </div>
+        <div class="field">
+          <label for="masterKey">Master Key</label>
+          <input id="masterKey" name="masterKey" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" />
+        </div>
       <div class="field">
-        <label for="siteTag">Site Tag</label>
-        <input id="siteTag" name="siteTag" type="text" list="siteSuggestions" autocomplete="off" autocapitalize="off" spellcheck="false" />
-        <datalist id="siteSuggestions">
-          ${this.state.suggestions.map(tag => `<option value="${tag}"></option>`).join("")}
-        </datalist>
-      </div>
-      <div class="field">
-        <label for="masterKey">Master Key</label>
-        <input id="masterKey" name="masterKey" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" />
-      </div>
-      <div class="field">
-        <label for="result">Hash Word</label>
+        <label for="result">Hash Word <span class="copied-badge">Copied</span></label>
         <input id="result" name="result" type="text" readonly />
       </div>
-      <div class="actions">
-        <button id="generate" type="button">Generate</button>
-        <button id="bump" type="button" class="secondary">Bump</button>
-      </div>
-      <div class="field">
-        <label for="length">Length</label>
-        <select id="length" name="length">
-          ${[6,8,10,12,14,16,18,20,22,24,26].map(len => `<option value="${len}" ${len === this.state.length ? "selected" : ""}>${len}</option>`).join("")}
-        </select>
-      </div>
-      <div class="options">
-        ${this.checkbox("requireDigit", "Digit", this.state.requireDigit)}
-        ${this.checkbox("requirePunctuation", "Punctuation", this.state.requirePunctuation)}
-        ${this.checkbox("requireMixedCase", "Mixed Case", this.state.requireMixedCase)}
-        ${this.checkbox("restrictSpecial", "No Special", this.state.restrictSpecial)}
-        ${this.checkbox("restrictDigits", "Digits Only", this.state.restrictDigits)}
-      </div>
+        <div class="actions">
+          <button id="generate" type="submit">Generate</button>
+          <button id="bump" type="button" class="secondary">Bump</button>
+        </div>
+        <div class="field">
+          <label for="length">Length</label>
+          <select id="length" name="length">
+            ${[6,8,10,12,14,16,18,20,22,24,26].map(len => `<option value="${len}" ${len === this.state.length ? "selected" : ""}>${len}</option>`).join("")}
+          </select>
+        </div>
+        <div class="options">
+          ${this.checkbox("requireDigit", "Digit", this.state.requireDigit)}
+          ${this.checkbox("requirePunctuation", "Punctuation", this.state.requirePunctuation)}
+          ${this.checkbox("requireMixedCase", "Mixed Case", this.state.requireMixedCase)}
+          ${this.checkbox("restrictSpecial", "No Special", this.state.restrictSpecial)}
+          ${this.checkbox("restrictDigits", "Digits Only", this.state.restrictDigits)}
+        </div>
+      </form>
     `;
 
     this.updateInputs();
